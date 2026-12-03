@@ -148,80 +148,48 @@ local function acceptPopup()
     return false
 end
 
--- big box that shows the live trade data (so we can read the real structure)
-local dgui = Instance.new("ScreenGui"); dgui.ResetOnSpawn = false; dgui.DisplayOrder = 999998
-local dbox = Instance.new("TextBox")
-dbox.Size = UDim2.new(0.55, 0, 0.85, 0); dbox.Position = UDim2.new(0.43, 0, 0.05, 0)
-dbox.BackgroundColor3 = Color3.new(0, 0, 0); dbox.BackgroundTransparency = 0.15
-dbox.TextColor3 = Color3.new(1, 1, 1); dbox.TextSize = 11; dbox.TextWrapped = true
-dbox.TextXAlignment = Enum.TextXAlignment.Left; dbox.TextYAlignment = Enum.TextYAlignment.Top
-dbox.MultiLine = true; dbox.TextEditable = false; dbox.ClearTextOnFocus = false
-dbox.Visible = false; dbox.Parent = dgui
-pcall(function() dgui.Parent = game:GetService("CoreGui") end)
-if not dgui.Parent then dgui.Parent = lp.PlayerGui end
-local function dump(v, depth, seen, out, prefix)
-    if depth > 4 or type(v) ~= "table" then return end
-    local cnt = 0
-    for k, x in pairs(v) do
-        cnt = cnt + 1
-        if cnt > 16 then out[#out + 1] = prefix .. "..." break end
-        local val
-        if type(x) == "table" then val = "{table}"
-        elseif typeof(x) == "Instance" then val = "Instance " .. x.Name
-        else val = tostring(x) end
-        out[#out + 1] = prefix .. tostring(k) .. " = " .. string.sub(val, 1, 40)
-        if type(x) == "table" and not seen[x] then seen[x] = true dump(x, depth + 1, seen, out, prefix .. "  ") end
-    end
-end
+local T = require(RS.Library.Client.TradingCmds)
+local NET = RS:WaitForChild("Network")
 
--- game state (best effort: PS99 client library)
 local function state()
-    local ok, st = pcall(function()
-        local lib = require(RS:WaitForChild("Library", 2))
-        return lib.Client.TradingCmds.GetState()
-    end)
-    return ok and st or nil
+    local ok, st = pcall(T.GetState)
+    if ok and type(st) == "table" and not st._destroyed then return st end
 end
-local function whoTrades(st)
-    -- the other player's name/userId, best effort
-    local other
-    pcall(function()
-        for _, k in ipairs({ "_players", "_users", "_participants" }) do
-            if type(st[k]) == "table" then
-                for _, p in pairs(st[k]) do
-                    if typeof(p) == "Instance" and p ~= lp then other = p end
-                    if type(p) == "table" and p.UserId and p.UserId ~= lp.UserId then other = p end
+local function myIndex(st)
+    for i, p in pairs(st._players or {}) do if p == lp then return i end end
+end
+local function otherPlayer(st)
+    for i, p in pairs(st._players or {}) do if p ~= lp then return i, p end end
+end
+local function readOffer(st)
+    local oi, op = otherPlayer(st)
+    if not oi then return nil end
+    local grp = st._items and st._items[oi]
+    if type(grp) ~= "table" then return nil end
+    local gems, tot = 0, {}
+    for cat, bucket in pairs(grp) do
+        if type(bucket) == "table" then
+            for _, e in pairs(bucket) do
+                if type(e) == "table" then
+                    local d = e
+                    if type(e._data) == "table" and e._data.id then d = e._data end
+                    local id = d.id or e.id
+                    local am = e._am or d._am or 1
+                    if cat == "Currency" then
+                        if id == "Diamonds" then gems = gems + am end
+                    elseif type(id) == "string" then
+                        local nm = id
+                        if d.pt == 1 then nm = "Golden " .. nm elseif d.pt == 2 then nm = "Rainbow " .. nm end
+                        if d.sh then nm = "Shiny " .. nm end
+                        tot[nm] = (tot[nm] or 0) + am
+                    end
                 end
             end
         end
-        if not other and st._partner then other = st._partner end
-    end)
-    if other then return other.UserId, other.Name end
-end
-local function readOffer(st)
-    -- returns {gems=n, pets={{n=,q=}}} for the OTHER player, or nil if it cannot be read safely
-    local ok, res = pcall(function()
-        local items = st._items or st._offer or st._offers
-        local gems = st._diamonds or st._gems or {}
-        local uid = select(1, whoTrades(st))
-        if not (items and uid) then return nil end
-        local function pick(t) return t[uid] or t[tostring(uid)] end
-        local mine = pick(items)
-        if type(mine) ~= "table" then return nil end
-        local pets, tot = {}, {}
-        for _, e in pairs(mine) do
-            local d = e._data or e.data or e
-            local n = d.id or d.name
-            local q = e._am or e.am or e.amount or d._am or 1
-            if type(n) ~= "string" then return nil end
-            tot[n] = (tot[n] or 0) + q
-        end
-        for n, q in pairs(tot) do pets[#pets + 1] = { n = n, q = q } end
-        local g = gems[uid] or gems[tostring(uid)] or 0
-        if type(g) ~= "number" then g = 0 end
-        return { gems = g, pets = pets }
-    end)
-    if ok then return res end
+    end
+    local pets = {}
+    for nm, q in pairs(tot) do pets[#pets + 1] = { n = nm, q = q } end
+    return { gems = gems, pets = pets, uid = op.UserId, name = op.Name }
 end
 local function sig(o)
     local t = {}
@@ -229,67 +197,85 @@ local function sig(o)
     table.sort(t)
     return o.gems .. "|" .. table.concat(t, ",")
 end
-local function windowOpen() return findBtn({ "ready", "confirm", "unready" }) ~= nil end
-local function completeSeen()
-    for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
-        if d:IsA("TextLabel") and visible(d) then
-            local t = (d.Text or ""):lower()
-            if t:find("trade complete") or t:find("trade successful") or t:find("trade completed") then return true end
-        end
+
+-- try several ways to press Ready / Confirm until the game state changes
+local function press(kind, st, want)
+    local fn = (kind == "ready") and T.SetReady or T.SetConfirmed
+    local remote = (kind == "ready") and "Server: Trading: Set Ready" or "Server: Trading: Set Confirmed"
+    local field = (kind == "ready") and "_ready" or "_confirmed"
+    local variants = {
+        function() return fn(true) end,
+        function() return fn() end,
+        function() return NET[remote]:InvokeServer(st._id, true, st._counter) end,
+        function() return NET[remote]:InvokeServer(st._id, true) end,
+        function() return NET[remote]:InvokeServer(true) end,
+    }
+    for i, v in ipairs(variants) do
+        local ok, res = pcall(v)
+        task.wait(0.6)
+        local cur = state()
+        local mi = cur and myIndex(cur)
+        local done = cur and mi and cur[field] and cur[field][mi]
+        log(kind .. " try " .. i .. ": " .. tostring(ok) .. " " .. tostring(res) .. " -> " .. tostring(done))
+        if done then return true end
     end
     return false
 end
 
 local n = 0
-local function runTrade()
-    local started, last, since, clicked = os.clock(), nil, os.clock(), false
-    local snapshot, uid, uname, warned
-    while windowOpen() do
-        if os.clock() - started > TIMEOUT then log("Timed out") click(findBtn({ "decline", "cancel", "close" })) return end
+local function runTrade(first)
+    local started, last, since = os.clock(), nil, os.clock()
+    local snapshot, readyDone, warned, bothConfirmed
+    local confirmTried = false
+    while true do
         local st = state()
-        local o = st and readOffer(st)
+        if not st then break end
+        if os.clock() - started > TIMEOUT then
+            log("Timed out - cancelling")
+            pcall(function() T.Reject() end)
+            pcall(function() NET["Server: Trading: Reject"]:InvokeServer() end)
+            return
+        end
+        local o = readOffer(st)
         if not o then
-            if not warned then warned = true; log("Waiting - cannot read their offer yet (will not confirm)") end
+            if not warned then warned = true; log("Cannot read their offer yet") end
         else
-            uid, uname = whoTrades(st)
             local s = sig(o)
-            if s ~= last then last, since, snapshot = s, os.clock(), o; clicked = false end
-            if (o.gems > 0 or #o.pets > 0) and os.clock() - since >= SETTLE and not clicked then
-                local b = findBtn({ "ready", "confirm" })
-                if b then click(b) clicked = true; log("Ready: " .. s) end
-            elseif clicked then
-                local b = findBtn({ "confirm" })
-                if b then
-                    local o2 = readOffer(state() or {})
-                    if o2 and sig(o2) == last then click(b) else log("Offer changed - cancel") click(findBtn({ "decline", "cancel" })) return end
+            if s ~= last then
+                last, since, snapshot = s, os.clock(), o
+                readyDone, confirmTried = false, false
+                log("Their offer: " .. o.gems .. " gems, " .. #o.pets .. " pet types")
+            end
+            local mi = myIndex(st)
+            local nonEmpty = (o.gems > 0 or #o.pets > 0)
+            if nonEmpty and os.clock() - since >= SETTLE then
+                if not readyDone and not (st._ready and mi and st._ready[mi]) then
+                    readyDone = press("ready", st)
+                elseif st._ready and st._ready[1] and st._ready[2] and not confirmTried then
+                    local o2 = readOffer(st)
+                    if o2 and sig(o2) == last then
+                        confirmTried = true
+                        press("confirm", st)
+                    end
                 end
             end
+            if st._confirmed and st._confirmed[1] and st._confirmed[2] then bothConfirmed = true end
         end
         task.wait(POLL)
     end
-    task.wait(2)
-    if clicked and snapshot and uid and completeSeen() then
+    task.wait(1)
+    if bothConfirmed and snapshot then
         n = n + 1
-        report(tostring(uid) .. "-" .. os.time() .. "-" .. n, uid, uname or "?", snapshot.gems, snapshot.pets)
+        log("Trade done")
+        report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
     else
         log("Trade closed without completing - nothing credited")
     end
 end
 
-log("Bot v4 running. Waiting for trades...")
-local lastDump = 0
+log("Bot v5 running. Waiting for trades...")
 while true do
-    local st = state()
-    if st and os.clock() - lastDump > 3 then
-        lastDump = os.clock()
-        local out = {}
-        dump(st, 0, {}, out, "")
-        dbox.Text = "TRADE STATE:\n" .. table.concat(out, "\n")
-        dbox.Visible = true
-    elseif not st then
-        dbox.Visible = false
-    end
-    if windowOpen() then
+    if state() then
         runTrade()
     else
         if acceptPopup() or acceptViaRemote() then task.wait(3) end
