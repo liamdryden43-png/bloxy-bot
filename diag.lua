@@ -46,28 +46,18 @@ local function step(name, f)
     flush()
 end
 
-step("library", function()
-    local lib = require(RS:WaitForChild("Library", 5))
-    local T = lib.Client.TradingCmds
+step("TradingCmds", function()
+    local T = require(RS.Library.Client.TradingCmds)
     add("TradingCmds = " .. type(T))
     if type(T) == "table" then
         for k, v in pairs(T) do add("T." .. tostring(k) .. " = " .. type(v)) end
-        for _, nm in ipairs({ "GetState", "GetTradeState", "GetCurrentTrade", "GetTrade", "Get", "GetOffer", "GetOffers", "IsTrading" }) do
+        for _, nm in ipairs({ "GetState", "GetTradeState", "GetCurrentTrade", "GetTrade", "Get", "GetOffer", "GetOffers", "IsTrading", "GetCurrent", "GetActive" }) do
             if type(T[nm]) == "function" then
                 local ok2, r = pcall(T[nm])
                 add("call " .. nm .. " -> " .. tostring(ok2) .. " " .. type(r))
                 if type(r) == "table" then dump(r, 0, {}, "   ") end
             end
         end
-    end
-end)
-
-step("tradestate", function()
-    local TS = require(RS.Library.Client.TradingCmds.TradeState)
-    add("TradeState = " .. type(TS))
-    if type(TS) == "table" then
-        for k, v in pairs(TS) do add("TS." .. tostring(k) .. " = " .. type(v)) end
-        dump(TS, 0, {}, "   ")
     end
 end)
 
