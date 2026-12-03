@@ -1,6 +1,6 @@
 -- BloxyUpgrades auto-deposit bot (Velocity / executor). UNTESTED.
 local API = "https://bloxy-api.liamdryden43.workers.dev/bot/deposit"
-local KEY = "PUT-YOUR-BOT_KEY-HERE"
+local KEY = (getgenv and getgenv().BOTKEY) or "PUT-YOUR-BOT_KEY-HERE"
 
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
@@ -99,6 +99,12 @@ local function click(b)
             end
         end)
     end
+    pcall(function()
+        if firesignal then
+            pcall(firesignal, b.Activated)
+            pcall(firesignal, b.MouseButton1Click)
+        end
+    end)
     local x, y = center(b)
     pcall(function()
         VIM:SendMouseMoveEvent(x, y, game); task.wait(0.05)
@@ -222,8 +228,54 @@ local function press(kind, st, want)
     return false
 end
 
+local function cancelledText()
+    for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
+        if d:IsA("TextLabel") and visible(d) then
+            local t = (d.Text or ""):lower()
+            if t:find("cancelled the trade") or t:find("canceled the trade") or t:find("declined the trade") or t:find("rejected the trade") then return true end
+        end
+    end
+    return false
+end
+
+-- press the Ok! button on trade pop-ups (cancelled / finished)
+local function dismiss()
+    local pressed = false
+    for _ = 1, 3 do
+        local target
+        for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
+            if d:IsA("TextLabel") and visible(d) and norm(d.Text) == "ok" then
+                local root = d
+                for _ = 1, 5 do
+                    if root.Parent and root.Parent:IsA("GuiObject") then root = root.Parent end
+                end
+                local about = false
+                for _, x in ipairs(root:GetDescendants()) do
+                    if x:IsA("TextLabel") and visible(x) and (x.Text or ""):lower():find("trade") then about = true break end
+                end
+                if about then target = d break end
+            end
+        end
+        if not target then break end
+        local b = target
+        for _ = 1, 4 do
+            if b:IsA("GuiButton") then break end
+            if b.Parent then b = b.Parent end
+        end
+        click(b)
+        pressed = true
+        task.wait(0.6)
+    end
+    if pressed then log("Pressed Ok on trade message") end
+    return pressed
+end
+
+local sigRejected = false
+pcall(function() T.TradeRejected:Connect(function() sigRejected = true end) end)
+
 local n = 0
 local function runTrade(first)
+    sigRejected = false
     local started, last, since = os.clock(), nil, os.clock()
     local snapshot, readyDone, warned, bothConfirmed
     local confirmTried = false
@@ -264,20 +316,32 @@ local function runTrade(first)
         task.wait(POLL)
     end
     task.wait(1)
-    if bothConfirmed and snapshot then
+    local cancelled = false
+    local t0 = os.clock()
+    while os.clock() - t0 < 3 do
+        if cancelledText() then cancelled = true break end
+        task.wait(0.3)
+    end
+    if sigRejected then cancelled = true end
+    if bothConfirmed and snapshot and not cancelled then
         n = n + 1
         log("Trade done")
         report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
+    elseif cancelled then
+        log("Trade was cancelled - nothing credited")
     else
         log("Trade closed without completing - nothing credited")
     end
+    task.wait(0.5)
+    dismiss()
 end
 
-log("Bot v5 running. Waiting for trades...")
+log("Bot v6 running. Waiting for trades...")
 while true do
     if state() then
         runTrade()
     else
+        dismiss()
         if acceptPopup() or acceptViaRemote() then task.wait(3) end
     end
     task.wait(1)
