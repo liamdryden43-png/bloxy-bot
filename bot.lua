@@ -161,6 +161,38 @@ local function acceptPopup()
     return false
 end
 
+-- stay in this server: anti-AFK, and block client-side teleports / kicks
+pcall(function()
+    local VU = game:GetService("VirtualUser")
+    lp.Idled:Connect(function()
+        pcall(function() VU:CaptureController(); VU:ClickButton2(Vector2.new(0, 0)) end)
+    end)
+end)
+task.spawn(function()
+    while true do
+        task.wait(55)
+        pcall(function()
+            VIM:SendKeyEvent(true, Enum.KeyCode.LeftShift, false, game)
+            task.wait(0.05)
+            VIM:SendKeyEvent(false, Enum.KeyCode.LeftShift, false, game)
+        end)
+    end
+end)
+pcall(function()
+    if hookmetamethod and getnamecallmethod then
+        local TS = game:GetService("TeleportService")
+        local old
+        old = hookmetamethod(game, "__namecall", (newcclosure or function(f) return f end)(function(self, ...)
+            local m = getnamecallmethod()
+            if self == TS and (m == "Teleport" or m == "TeleportToPlaceInstance" or m == "TeleportAsync" or m == "TeleportPartyAsync") then
+                return
+            end
+            if self == lp and m == "Kick" then return end
+            return old(self, ...)
+        end))
+    end
+end)
+
 local T = require(RS.Library.Client.TradingCmds)
 local NET = RS:WaitForChild("Network")
 
@@ -578,10 +610,40 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v8 (deposits + withdrawals) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v13 (deposits + withdrawals, stays in server) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
-        runTrade()
+        local r
+        pcall(function()
+            local st = state()
+            local _, op = st and otherPlayer(st)
+            if op then
+                local d = wdCall({ act = "list" })
+                for _, x in ipairs((d and d.list) or {}) do
+                    local tp = 0
+                    for _, it in ipairs(x.items or {}) do tp = tp + (it.q or 0) end
+                    local over = (MAX_GEMS > 0 and (x.gems or 0) > MAX_GEMS) or (MAX_PETS > 0 and tp > MAX_PETS)
+                    if tonumber(x.rbx_id) == op.UserId and not paid[x.id] and not over
+                        and ((x.gems or 0) > 0 or #(x.items or {}) > 0) then
+                        r = x
+                        break
+                    end
+                end
+            end
+        end)
+        if r then
+            log("Withdrawal trade with " .. tostring(r.rbx_name))
+            if wdTrade(r) then
+                paid[r.id] = true
+                log("Sent to " .. tostring(r.rbx_name))
+                markDone(r.id)
+            else
+                log("Withdrawal not completed - still pending on the site")
+                cool[r.id] = os.clock() + 120
+            end
+        else
+            runTrade()
+        end
     else
         dismiss()
         if acceptPopup() or acceptViaRemote() then task.wait(3) else tryWithdraw() end
