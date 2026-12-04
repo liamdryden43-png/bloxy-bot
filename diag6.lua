@@ -16,7 +16,7 @@ box.Size = UDim2.new(0.34, 0, 0.9, 0); box.Position = UDim2.new(0.01, 0, 0.05, 0
 box.BackgroundColor3 = Color3.new(0, 0, 0); box.TextColor3 = Color3.new(1, 1, 1)
 box.TextXAlignment = Enum.TextXAlignment.Left; box.TextYAlignment = Enum.TextYAlignment.Top
 box.TextWrapped = true; box.MultiLine = true; box.TextEditable = false
-box.ClearTextOnFocus = false; box.TextSize = 11; box.Text = "diag6 v2 starting"; box.Parent = gui
+box.ClearTextOnFocus = false; box.TextSize = 11; box.Text = "diag6 v3 starting (wait up to 40s)"; box.Parent = gui
 pcall(function() gui.Parent = game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent = lp.PlayerGui end
 local out = {}
@@ -53,8 +53,8 @@ task.spawn(function()
     end
 end)
 local t0 = os.clock()
-while not inv and os.clock() - t0 < 6 do task.wait(0.2) end
-if not inv then add("no inventory after 6s") end
+while not inv and os.clock() - t0 < 40 do task.wait(0.2) end
+if not inv then add("no inventory after 40s") else add("inventory took " .. string.format("%.1f", os.clock() - t0) .. "s") end
 local firstUid, firstCls
 if inv then
     for cls, b in pairs(inv) do
