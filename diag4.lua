@@ -42,7 +42,7 @@ local function fmt(v, d)
     return "{" .. table.concat(parts, ", ") .. "}"
 end
 
-add("diag4 started")
+add("diag4 v2 started")
 
 local okh, errh = pcall(function()
     local old
@@ -59,6 +59,41 @@ local okh, errh = pcall(function()
     end))
 end)
 add("hook: " .. tostring(okh) .. " " .. tostring(errh or ""))
+
+-- also wrap the trading functions themselves
+pcall(function()
+    local T = require(RS.Library.Client.TradingCmds)
+    for _, nm in ipairs({ "SetItem", "SetCurrency", "SetReady", "SetConfirmed", "Request" }) do
+        local orig = T[nm]
+        if type(orig) == "function" then
+            T[nm] = function(...)
+                local a = table.pack(...)
+                local parts = {}
+                for i = 1, a.n do parts[#parts + 1] = fmt(a[i]) end
+                task.defer(function() add("T." .. nm .. "(" .. table.concat(parts, " , ") .. ")") end)
+                return orig(...)
+            end
+        end
+    end
+    add("wrapped TradingCmds functions")
+end)
+
+-- and the raw remote methods
+pcall(function()
+    local rf = Instance.new("RemoteFunction")
+    local oldInv
+    oldInv = hookfunction(rf.InvokeServer, newcclosure(function(self, ...)
+        if typeof(self) == "Instance" and string.find(self.Name, "Trading") then
+            local a = table.pack(...)
+            local parts = {}
+            for i = 1, a.n do parts[#parts + 1] = fmt(a[i]) end
+            local line = "RAW " .. string.sub(self.Name, 1, 40) .. "(" .. table.concat(parts, " , ") .. ")"
+            task.defer(function() add(line) end)
+        end
+        return oldInv(self, ...)
+    end))
+    add("raw hook ok")
+end)
 
 task.spawn(function()
     local ok, Save = pcall(function() return require(RS.Library.Client.Save) end)
