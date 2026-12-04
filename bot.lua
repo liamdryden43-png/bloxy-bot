@@ -10,8 +10,8 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.5
-local MAX_GEMS = 0   -- withdrawals above this many gems wait for the owner (0 = withdrawals off)
-local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = withdrawals off)
+local MAX_GEMS = 0   -- withdrawals above this many gems wait for the owner (0 = no limit)
+local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = no limit)
 
 local RS = game:GetService("ReplicatedStorage")
 local Http = game:GetService("HttpService")
@@ -478,7 +478,7 @@ local function tryWithdraw()
     for _, r in ipairs(d.list) do
         local totalPets = 0
         for _, it in ipairs(r.items or {}) do totalPets = totalPets + (it.q or 0) end
-        if (r.gems or 0) > MAX_GEMS or totalPets > MAX_PETS then
+        if (MAX_GEMS > 0 and (r.gems or 0) > MAX_GEMS) or (MAX_PETS > 0 and totalPets > MAX_PETS) then
             if not said[r.id] then
                 said[r.id] = true
                 log("Withdrawal for " .. tostring(r.rbx_name) .. " is over the limit - send it yourself and press Mark sent on the site")
