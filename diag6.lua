@@ -1,12 +1,22 @@
 local RS = game:GetService("ReplicatedStorage")
 local lp = game:GetService("Players").LocalPlayer
+pcall(function()
+    for _, g in ipairs(game:GetService("CoreGui"):GetChildren()) do
+        if g:IsA("ScreenGui") and g.DisplayOrder == 999999 and g:FindFirstChildWhichIsA("TextBox") then g:Destroy() end
+    end
+end)
+pcall(function()
+    for _, g in ipairs(lp.PlayerGui:GetChildren()) do
+        if g:IsA("ScreenGui") and g.DisplayOrder == 999999 and g:FindFirstChildWhichIsA("TextBox") then g:Destroy() end
+    end
+end)
 local gui = Instance.new("ScreenGui"); gui.ResetOnSpawn = false; gui.DisplayOrder = 999999
 local box = Instance.new("TextBox")
-box.Size = UDim2.new(0.7, 0, 0.36, 0); box.Position = UDim2.new(0.01, 0, 0.62, 0)
+box.Size = UDim2.new(0.34, 0, 0.9, 0); box.Position = UDim2.new(0.01, 0, 0.05, 0)
 box.BackgroundColor3 = Color3.new(0, 0, 0); box.TextColor3 = Color3.new(1, 1, 1)
 box.TextXAlignment = Enum.TextXAlignment.Left; box.TextYAlignment = Enum.TextYAlignment.Top
 box.TextWrapped = true; box.MultiLine = true; box.TextEditable = false
-box.ClearTextOnFocus = false; box.TextSize = 11; box.Text = "diag6 starting"; box.Parent = gui
+box.ClearTextOnFocus = false; box.TextSize = 11; box.Text = "diag6 v2 starting"; box.Parent = gui
 pcall(function() gui.Parent = game:GetService("CoreGui") end)
 if not gui.Parent then gui.Parent = lp.PlayerGui end
 local out = {}
