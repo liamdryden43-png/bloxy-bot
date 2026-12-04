@@ -1,6 +1,10 @@
 -- BloxyUpgrades auto-deposit bot (Velocity / executor). UNTESTED.
 local API = "https://bloxy-api.liamdryden43.workers.dev/bot/deposit"
-local KEY = (getgenv and getgenv().BOTKEY) or "PUT-YOUR-BOT_KEY-HERE"
+local KEY = "PUT-YOUR-BOT_KEY-HERE"
+pcall(function()
+    local k = (getgenv and getgenv().BOTKEY) or _G.BOTKEY or shared.BOTKEY
+    if type(k) == "string" and #k > 10 then KEY = k end
+end)
 
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
@@ -336,7 +340,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v6 running. Waiting for trades...")
+log("Bot v7 running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         runTrade()
