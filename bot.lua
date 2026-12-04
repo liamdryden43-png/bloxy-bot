@@ -1,5 +1,6 @@
--- BloxyUpgrades auto-deposit bot (Velocity / executor). UNTESTED.
+-- BloxyUpgrades bot v8: auto-deposit + auto-withdraw (Velocity / executor). UNTESTED.
 local API = "https://bloxy-api.liamdryden43.workers.dev/bot/deposit"
+local API_WD = "https://bloxy-api.liamdryden43.workers.dev/bot/wd"
 local KEY = "PUT-YOUR-BOT_KEY-HERE"
 pcall(function()
     local k = (getgenv and getgenv().BOTKEY) or _G.BOTKEY or shared.BOTKEY
@@ -171,9 +172,7 @@ end
 local function otherPlayer(st)
     for i, p in pairs(st._players or {}) do if p ~= lp then return i, p end end
 end
-local function readOffer(st)
-    local oi, op = otherPlayer(st)
-    if not oi then return nil end
+local function sideOf(st, oi, op)
     local grp = st._items and st._items[oi]
     if type(grp) ~= "table" then return nil end
     local gems, tot = 0, {}
@@ -199,7 +198,12 @@ local function readOffer(st)
     end
     local pets = {}
     for nm, q in pairs(tot) do pets[#pets + 1] = { n = nm, q = q } end
-    return { gems = gems, pets = pets, uid = op.UserId, name = op.Name }
+    return { gems = gems, pets = pets, uid = op and op.UserId, name = op and op.Name }
+end
+local function readOffer(st)
+    local oi, op = otherPlayer(st)
+    if not oi then return nil end
+    return sideOf(st, oi, op)
 end
 local function sig(o)
     local t = {}
@@ -277,6 +281,231 @@ end
 local sigRejected = false
 pcall(function() T.TradeRejected:Connect(function() sigRejected = true end) end)
 
+-- ===== withdrawals =====
+local paid, cool, said = {}, {}, {}
+local function wdCall(body)
+    if KEY == "PUT-YOUR-BOT_KEY-HERE" then return nil end
+    for a = 1, 3 do
+        local ok, res = pcall(httpRequest, { Url = API_WD, Method = "POST",
+            Headers = { ["Content-Type"] = "application/json", ["x-bot-key"] = KEY }, Body = Http:JSONEncode(body) })
+        if ok and res and res.StatusCode == 200 then
+            local ok2, data = pcall(function() return Http:JSONDecode(res.Body) end)
+            if ok2 then return data end
+        end
+        task.wait(2)
+    end
+end
+local function markDone(id)
+    for a = 1, 8 do
+        local d = wdCall({ act = "done", id = id })
+        if d and d.ok then log("Withdrawal marked done on the site") return true end
+        task.wait(3)
+    end
+    log("WARNING: items were sent but the site could not be updated - press Mark sent on the site")
+    return false
+end
+local function rejectTrade()
+    pcall(function() T.Reject() end)
+    pcall(function() NET["Server: Trading: Reject"]:InvokeServer() end)
+end
+
+local function isPetBucket(t)
+    if type(t) ~= "table" then return false end
+    local k, v = next(t)
+    return type(k) == "string" and #k >= 16 and type(v) == "table" and type(rawget(v, "id")) == "string"
+end
+local function findInv(root, depth, seen)
+    if type(root) ~= "table" or depth > 3 or seen[root] then return nil end
+    seen[root] = true
+    if isPetBucket(rawget(root, "Pet")) then return root end
+    for _, v in next, root do
+        if type(v) == "table" then
+            local r = findInv(v, depth + 1, seen)
+            if r then return r end
+        end
+    end
+end
+local invCache
+local function getInv()
+    if invCache and isPetBucket(rawget(invCache, "Pet")) then return invCache end
+    invCache = nil
+    pcall(function()
+        local S = require(RS.Library.Client.Save)
+        invCache = findInv(S.Get(), 0, {})
+    end)
+    if not invCache and getgc then
+        pcall(function()
+            for _, t in ipairs(getgc(true)) do
+                if type(t) == "table" and isPetBucket(rawget(t, "Pet")) and rawget(t, "Currency") ~= nil then
+                    invCache = t
+                    break
+                end
+            end
+        end)
+    end
+    return invCache
+end
+
+local function parseName(nm)
+    local sh, pt = false, 0
+    if nm:sub(1, 6) == "Shiny " then sh = true; nm = nm:sub(7) end
+    if nm:sub(1, 7) == "Golden " then pt = 1; nm = nm:sub(8)
+    elseif nm:sub(1, 8) == "Rainbow " then pt = 2; nm = nm:sub(9) end
+    return nm, pt, sh
+end
+
+local function fillOffer(r)
+    if (r.gems or 0) > 0 then
+        local ok, e = pcall(T.SetCurrency, "Diamonds", r.gems)
+        if not ok then return false, "gems: " .. tostring(e) end
+        task.wait(0.6)
+    end
+    if #(r.items or {}) > 0 then
+        local inv = getInv()
+        if not inv then return false, "cannot read the bot inventory" end
+        for _, it in ipairs(r.items) do
+            local id, pt, sh = parseName(it.n)
+            local left = it.q
+            for uid, e in pairs(inv.Pet) do
+                if left <= 0 then break end
+                if type(e) == "table" and e.id == id and (e.pt or 0) == pt and (e.sh and true or false) == sh then
+                    local take = math.min(tonumber(e._am) or 1, left)
+                    local ok, err = pcall(T.SetItem, "Pet", uid, take)
+                    if not ok then return false, "pet " .. it.n .. ": " .. tostring(err) end
+                    left = left - take
+                    task.wait(0.4)
+                end
+            end
+            if left > 0 then return false, "bot is missing " .. left .. "x " .. it.n end
+        end
+    end
+    return true
+end
+
+local function mineMatches(st, r)
+    local mi = myIndex(st)
+    if not mi then return false, "no index" end
+    local m = sideOf(st, mi, lp)
+    if m.gems ~= (r.gems or 0) then return false, "gems " .. m.gems end
+    local have, want = {}, {}
+    for _, p in ipairs(m.pets) do have[p.n] = p.q end
+    for _, it in ipairs(r.items or {}) do want[it.n] = (want[it.n] or 0) + it.q end
+    for nm, q in pairs(want) do if have[nm] ~= q then return false, nm .. " " .. tostring(have[nm]) end end
+    for nm in pairs(have) do if not want[nm] then return false, "extra " .. nm end end
+    return true
+end
+
+local function wdTrade(r)
+    sigRejected = false
+    local st = state()
+    if not st then return false end
+    local _, op = otherPlayer(st)
+    if not op or op.UserId ~= tonumber(r.rbx_id) then
+        log("Wrong player in the trade - cancelling")
+        rejectTrade(); task.wait(2); dismiss()
+        return false
+    end
+    local ok, why = fillOffer(r)
+    if not ok then
+        log("Cannot fill offer: " .. tostring(why))
+        rejectTrade(); task.wait(2); dismiss()
+        return false
+    end
+    task.wait(1.5)
+    st = state()
+    if not st then return false end
+    local m, why2 = mineMatches(st, r)
+    if not m then
+        log("Offer does not match (" .. tostring(why2) .. ") - cancelling")
+        rejectTrade(); task.wait(2); dismiss()
+        return false
+    end
+    log("Offer ready for " .. tostring(r.rbx_name) .. " - waiting for them to Ready")
+    local started, readyDone, confirmTried, bothConfirmed = os.clock(), false, false, false
+    while true do
+        st = state()
+        if not st then break end
+        if st._confirmed and st._confirmed[1] and st._confirmed[2] then bothConfirmed = true end
+        if not bothConfirmed then
+            if os.clock() - started > 150 then
+                log("Timed out - cancelling")
+                rejectTrade()
+                break
+            end
+            local mi = myIndex(st)
+            local oi2, op2 = otherPlayer(st)
+            local theirs = oi2 and sideOf(st, oi2, op2)
+            if theirs and (theirs.gems > 0 or #theirs.pets > 0) then
+                log("They added items - cancelling")
+                rejectTrade()
+                break
+            end
+            if not mineMatches(st, r) then
+                log("My offer changed - cancelling")
+                rejectTrade()
+                break
+            end
+            if not readyDone and not (st._ready and mi and st._ready[mi]) then
+                readyDone = press("ready", st)
+            elseif st._ready and st._ready[1] and st._ready[2] and not confirmTried then
+                confirmTried = true
+                press("confirm", st)
+            end
+        end
+        task.wait(POLL)
+    end
+    task.wait(1)
+    local cancelled = false
+    local t0 = os.clock()
+    while os.clock() - t0 < 3 do
+        if cancelledText() then cancelled = true break end
+        task.wait(0.3)
+    end
+    if sigRejected then cancelled = true end
+    task.wait(0.5)
+    dismiss()
+    return bothConfirmed and not cancelled
+end
+
+local lastPoll = 0
+local function tryWithdraw()
+    if os.clock() - lastPoll < 10 then return end
+    lastPoll = os.clock()
+    local d = wdCall({ act = "list" })
+    if not (d and d.list) then return end
+    for _, r in ipairs(d.list) do
+        if not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
+            local plr = Players:GetPlayerByUserId(tonumber(r.rbx_id) or 0)
+            if not plr then
+                if not said[r.id] then
+                    said[r.id] = true
+                    log("Withdrawal for " .. tostring(r.rbx_name) .. " - waiting for them to join this server")
+                end
+            else
+                log("Sending trade to " .. plr.Name .. " (" .. tostring(r.gems) .. " gems, " .. #r.items .. " pet types)")
+                local ok = pcall(T.Request, plr)
+                if not ok then pcall(function() return NET["Server: Trading: Request"]:InvokeServer(plr) end) end
+                local t0 = os.clock()
+                while os.clock() - t0 < 45 and not state() do task.wait(0.5) end
+                if not state() then
+                    log(plr.Name .. " did not accept - will try again later")
+                    cool[r.id] = os.clock() + 90
+                else
+                    if wdTrade(r) then
+                        paid[r.id] = true
+                        log("Sent to " .. plr.Name)
+                        markDone(r.id)
+                    else
+                        log("Withdrawal not completed - still pending on the site")
+                        cool[r.id] = os.clock() + 120
+                    end
+                end
+                return
+            end
+        end
+    end
+end
+
 local n = 0
 local function runTrade(first)
     sigRejected = false
@@ -340,13 +569,13 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v7 running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v8 (deposits + withdrawals) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         runTrade()
     else
         dismiss()
-        if acceptPopup() or acceptViaRemote() then task.wait(3) end
+        if acceptPopup() or acceptViaRemote() then task.wait(3) else tryWithdraw() end
     end
     task.wait(1)
 end
