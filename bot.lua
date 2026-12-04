@@ -610,7 +610,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v13 (deposits + withdrawals, stays in server) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v14 (player opens trade; withdrawals paid in it, bot never requests) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -646,7 +646,7 @@ while true do
         end
     else
         dismiss()
-        if acceptPopup() or acceptViaRemote() then task.wait(3) else tryWithdraw() end
+        if acceptPopup() or acceptViaRemote() then task.wait(3) end
     end
     task.wait(1)
 end
