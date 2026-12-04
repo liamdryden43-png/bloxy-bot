@@ -10,6 +10,8 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.5
+local MAX_GEMS = 10000000   -- withdrawals above this many gems wait for the owner
+local MAX_PETS = 10         -- withdrawals above this many pets in total wait for the owner
 
 local RS = game:GetService("ReplicatedStorage")
 local Http = game:GetService("HttpService")
@@ -474,7 +476,14 @@ local function tryWithdraw()
     local d = wdCall({ act = "list" })
     if not (d and d.list) then return end
     for _, r in ipairs(d.list) do
-        if not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
+        local totalPets = 0
+        for _, it in ipairs(r.items or {}) do totalPets = totalPets + (it.q or 0) end
+        if (r.gems or 0) > MAX_GEMS or totalPets > MAX_PETS then
+            if not said[r.id] then
+                said[r.id] = true
+                log("Withdrawal for " .. tostring(r.rbx_name) .. " is over the limit - send it yourself and press Mark sent on the site")
+            end
+        elseif not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
             local plr = Players:GetPlayerByUserId(tonumber(r.rbx_id) or 0)
             if not plr then
                 if not said[r.id] then
