@@ -10,8 +10,8 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.5
-local MAX_GEMS = 10000000   -- withdrawals above this many gems wait for the owner
-local MAX_PETS = 10         -- withdrawals above this many pets in total wait for the owner
+local MAX_GEMS = 0   -- withdrawals above this many gems wait for the owner (0 = withdrawals off)
+local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = withdrawals off)
 
 local RS = game:GetService("ReplicatedStorage")
 local Http = game:GetService("HttpService")
