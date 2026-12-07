@@ -9,7 +9,7 @@ end)
 
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
-local POLL = 0.5
+local POLL = 0.25
 local MAX_GEMS = 0   -- withdrawals above this many gems wait for the owner (0 = no limit)
 local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = no limit)
 
@@ -260,7 +260,7 @@ local function press(kind, st, want)
     }
     for i, v in ipairs(variants) do
         local ok, res = pcall(v)
-        task.wait(0.6)
+        task.wait(0.25)
         local cur = state()
         local mi = cur and myIndex(cur)
         local done = cur and mi and cur[field] and cur[field][mi]
@@ -405,7 +405,7 @@ local function fillOffer(r)
     if (r.gems or 0) > 0 then
         local ok, e = pcall(T.SetCurrency, "Diamonds", r.gems)
         if not ok then return false, "gems: " .. tostring(e) end
-        task.wait(0.6)
+        task.wait(0.2)
     end
     if #(r.items or {}) > 0 then
         local inv = getInv()
@@ -420,7 +420,7 @@ local function fillOffer(r)
                     local ok, err = pcall(T.SetItem, "Pet", uid, take)
                     if not ok then return false, "pet " .. it.n .. ": " .. tostring(err) end
                     left = left - take
-                    task.wait(0.4)
+                    task.wait(0.15)
                 end
             end
             if left > 0 then return false, "bot is missing " .. left .. "x " .. it.n end
@@ -458,7 +458,7 @@ local function wdTrade(r)
         rejectTrade(); task.wait(2); dismiss()
         return false
     end
-    task.wait(1.5)
+    task.wait(0.6)
     st = state()
     if not st then return false end
     local m, why2 = mineMatches(st, r)
@@ -501,10 +501,10 @@ local function wdTrade(r)
         end
         task.wait(POLL)
     end
-    task.wait(1)
+    task.wait(0.3)
     local cancelled = false
     local t0 = os.clock()
-    while os.clock() - t0 < 3 do
+    while os.clock() - t0 < 1.5 do
         if cancelledText() then cancelled = true break end
         task.wait(0.3)
     end
@@ -516,7 +516,7 @@ end
 
 local lastPoll = 0
 local function tryWithdraw()
-    if os.clock() - lastPoll < 3 then return end
+    if os.clock() - lastPoll < 2 then return end
     lastPoll = os.clock()
     local d = wdCall({ act = "list" })
     if not (d and d.list) then return end
@@ -602,10 +602,10 @@ local function runTrade(first)
         end
         task.wait(POLL)
     end
-    task.wait(1)
+    task.wait(0.3)
     local cancelled = false
     local t0 = os.clock()
-    while os.clock() - t0 < 3 do
+    while os.clock() - t0 < 1.5 do
         if cancelledText() then cancelled = true break end
         task.wait(0.3)
     end
@@ -623,7 +623,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v16b (same as v16 + presses No on the friend popup after a trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v18 (faster trades + presses No on the friend popup) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -659,9 +659,9 @@ while true do
         end
     else
         dismiss()
-        if acceptPopup() or acceptViaRemote() then task.wait(3) else tryWithdraw() end
+        if acceptPopup() or acceptViaRemote() then task.wait(1) else tryWithdraw() end
     end
-    task.wait(1)
+    task.wait(0.3)
 end
 
 end, function(e) return tostring(e) .. "\n" .. tostring(debug.traceback()) end)
