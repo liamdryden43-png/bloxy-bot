@@ -503,7 +503,7 @@ end
 
 local lastPoll = 0
 local function tryWithdraw()
-    if os.clock() - lastPoll < 10 then return end
+    if os.clock() - lastPoll < 3 then return end
     lastPoll = os.clock()
     local d = wdCall({ act = "list" })
     if not (d and d.list) then return end
@@ -610,7 +610,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v15 (deposits + withdrawals, bot sends the withdraw trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v16 (deposits + withdrawals, faster check, you can also trade the bot yourself) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
