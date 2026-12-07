@@ -404,44 +404,8 @@ local function fillOffer(r)
                 if left <= 0 then break end
                 if type(e) == "table" and e.id == id and (e.pt or 0) == pt and (e.sh and true or false) == sh then
                     local take = math.min(tonumber(e._am) or 1, left)
-                    local function have()
-                        local c = state(); local mi = c and myIndex(c)
-                        local m = mi and sideOf(c, mi, lp)
-                        local q = 0
-                        if m then for _, p in ipairs(m.pets) do if p.n == it.n then q = p.q end end end
-                        return q
-                    end
-                    local before = have()
                     local ok, err = pcall(T.SetItem, "Pet", uid, take)
-                    task.wait(0.6)
-                    if have() <= before then
-                        log("SetItem did not add " .. it.n .. " (" .. tostring(ok) .. " " .. tostring(err) .. ") - trying other ways")
-                        local st0 = state()
-                        local tries = {
-                            function() return T.SetItem("Pet", uid, take, true) end,
-                            function() return T.SetItem(uid, take, "Pet") end,
-                            function() return T.AddItem("Pet", uid, take) end,
-                            function() return NET["Server: Trading: Set Item"]:InvokeServer(st0._id, "Pet", uid, take, st0._counter) end,
-                            function() return NET["Server: Trading: Set Item"]:InvokeServer("Pet", uid, take) end,
-                            function() return NET["Server: Trading: Add Item"]:InvokeServer(st0._id, "Pet", uid, take, st0._counter) end,
-                        }
-                        for i, f in ipairs(tries) do
-                            local ok2, e2 = pcall(f)
-                            task.wait(0.6)
-                            log("pet try " .. i .. ": " .. tostring(ok2) .. " " .. tostring(e2) .. " -> " .. have())
-                            if have() > before then break end
-                        end
-                        if have() <= before then
-                            local ks = {}
-                            for k in pairs(T) do ks[#ks + 1] = tostring(k) end
-                            table.sort(ks)
-                            log("Trading functions: " .. table.concat(ks, ","))
-                            local ns = {}
-                            for _, c in ipairs(NET:GetChildren()) do if c.Name:find("Trading") then ns[#ns + 1] = c.Name:gsub("Server: Trading: ", "") end end
-                            log("Trading remotes: " .. table.concat(ns, ","))
-                            return false, "could not add " .. it.n .. " to the trade"
-                        end
-                    end
+                    if not ok then return false, "pet " .. it.n .. ": " .. tostring(err) end
                     left = left - take
                     task.wait(0.4)
                 end
@@ -646,7 +610,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v17 (deposits + withdrawals, pet add fallbacks) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v16 (deposits + withdrawals, faster check, you can also trade the bot yourself) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
