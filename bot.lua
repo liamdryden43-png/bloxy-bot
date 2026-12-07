@@ -284,6 +284,19 @@ end
 local function dismiss()
     local pressed = false
     for _ = 1, 3 do
+        local fr = false
+        for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
+            if d:IsA("TextLabel") and visible(d) and (d.Text or ""):lower():find("friend this player") then fr = true break end
+        end
+        if not fr then break end
+        local no = findBtn({ "no" })
+        if not no then break end
+        click(no)
+        pressed = true
+        log("Pressed No on friend request")
+        task.wait(0.6)
+    end
+    for _ = 1, 3 do
         local target
         for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
             if d:IsA("TextLabel") and visible(d) and norm(d.Text) == "ok" then
@@ -610,7 +623,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v16 (deposits + withdrawals, faster check, you can also trade the bot yourself) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v16b (same as v16 + presses No on the friend popup after a trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
