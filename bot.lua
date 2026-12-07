@@ -576,10 +576,10 @@ local function tryWithdraw()
                 local ok = pcall(T.Request, plr)
                 if not ok then pcall(function() return NET["Server: Trading: Request"]:InvokeServer(plr) end) end
                 local t0 = os.clock()
-                while os.clock() - t0 < 45 and not state() do task.wait(0.5) end
+                while os.clock() - t0 < 12 and not state() do task.wait(0.5) end
                 if not state() then
                     log(plr.Name .. " did not accept - will try again later")
-                    cool[r.id] = os.clock() + 90
+                    cool[r.id] = os.clock() + 3
                 else
                     if wdTrade(r) then
                         paid[r.id] = true
@@ -587,7 +587,7 @@ local function tryWithdraw()
                         markDone(r.id)
                     else
                         log("Withdrawal not completed - still pending on the site")
-                        cool[r.id] = os.clock() + 120
+                        cool[r.id] = os.clock() + 15
                     end
                 end
                 return
@@ -659,7 +659,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v19 (v18 + pet add diagnostics) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v20 (v19 + re-sends the withdraw trade every ~15s) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -688,7 +688,7 @@ while true do
                 markDone(r.id)
             else
                 log("Withdrawal not completed - still pending on the site")
-                cool[r.id] = os.clock() + 120
+                cool[r.id] = os.clock() + 15
             end
         else
             runTrade()
