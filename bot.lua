@@ -426,8 +426,13 @@ local function fillOffer(r)
                     end
                     local before = have()
                     local ok, err = pcall(T.SetItem, "Pet", uid, take)
-                    task.wait(0.5)
-                    if have() > before then
+                    local got = false
+                    local tw = os.clock()
+                    while os.clock() - tw < 4 do
+                        task.wait(0.15)
+                        if have() > before then got = true break end
+                    end
+                    if got then
                         left = left - take
                     else
                         log("Skipped one " .. it.n .. " (cannot be traded: " .. tostring(err) .. ")")
@@ -635,7 +640,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v21 (v20 + skips pets that cannot be added, tries the next one) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v22 (waits for each pet to show in the trade before adding the next) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
