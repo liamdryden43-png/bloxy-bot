@@ -193,6 +193,41 @@ pcall(function()
     end
 end)
 
+-- login verification: players type their login code in the game chat
+local API_V = "https://bloxy-api.liamdryden43.workers.dev/bot/verify"
+local seenChat = {}
+local function chatCode(plr, text)
+    text = tostring(text or "")
+    if KEY == "PUT-YOUR-BOT_KEY-HERE" then return end
+    if not text:lower():find("bloxyupgrader", 1, true) then return end
+    local k = tostring(plr.UserId) .. text
+    if seenChat[k] and os.clock() - seenChat[k] < 20 then return end
+    seenChat[k] = os.clock()
+    task.spawn(function()
+        for _ = 1, 3 do
+            local ok, res = pcall(httpRequest, { Url = API_V, Method = "POST",
+                Headers = { ["Content-Type"] = "application/json", ["x-bot-key"] = KEY },
+                Body = Http:JSONEncode({ userId = plr.UserId, text = text }) })
+            if ok and res and res.StatusCode == 200 then log("Login code seen from " .. plr.Name) return end
+            task.wait(2)
+        end
+    end)
+end
+local function hookChat(plr)
+    if plr == lp then return end
+    pcall(function() plr.Chatted:Connect(function(m) chatCode(plr, m) end) end)
+end
+for _, p in ipairs(Players:GetPlayers()) do hookChat(p) end
+Players.PlayerAdded:Connect(hookChat)
+pcall(function()
+    game:GetService("TextChatService").MessageReceived:Connect(function(m)
+        local src = m.TextSource
+        if not src then return end
+        local plr = Players:GetPlayerByUserId(src.UserId)
+        if plr and plr ~= lp then chatCode(plr, m.Text) end
+    end)
+end)
+
 local T = require(RS.Library.Client.TradingCmds)
 local NET = RS:WaitForChild("Network")
 
@@ -640,7 +675,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v22 (waits for each pet to show in the trade before adding the next) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v23 (v22 + hears login codes in chat) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
