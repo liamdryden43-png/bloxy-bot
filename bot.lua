@@ -421,10 +421,10 @@ end
 
 -- true only if the items really arrived (a player who leaves fast cancels the trade)
 local function receivedOK(before, snap)
-    if not before then return true end
+    if not before then log("Cannot read my inventory - NOT crediting, credit by hand if the items arrived") return false end
     for _ = 1, 8 do
         local after = invCounts()
-        if not after then return true end
+        if not after then log("Cannot read my inventory - NOT crediting") return false end
         local good = true
         for _, p in ipairs(snap.pets) do
             if (after.pets[p.n] or 0) - (before.pets[p.n] or 0) < p.q then good = false break end
@@ -690,7 +690,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v24 (checks the items really arrived before crediting) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v25 (never credits unless the items really arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
