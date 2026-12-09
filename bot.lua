@@ -393,53 +393,6 @@ local function getInv()
     return invCache
 end
 
-local idleCounts, idleAt = nil, 0
--- count what the bot really owns (pets by name + gems)
-local function invCounts()
-    local inv
-    pcall(function() inv = findInv(require(RS.Library.Client.Save).Get(), 0, {}) end)
-    if not inv then inv = getInv() end
-    if not inv then return nil end
-    local pets, gems = {}, nil
-    pcall(function()
-        for _, e in pairs(inv.Pet) do
-            if type(e) == "table" and type(e.id) == "string" then
-                local nm = e.id
-                if e.pt == 1 then nm = "Golden " .. nm elseif e.pt == 2 then nm = "Rainbow " .. nm end
-                if e.sh then nm = "Shiny " .. nm end
-                pets[nm] = (pets[nm] or 0) + (tonumber(e._am) or 1)
-            end
-        end
-        local cur = rawget(inv, "Currency")
-        if type(cur) == "table" then
-            gems = 0
-            for _, e in pairs(cur) do
-                if type(e) == "table" and e.id == "Diamonds" then gems = gems + (tonumber(e._am) or 0) end
-            end
-        end
-    end)
-    return { pets = pets, gems = gems }
-end
-
--- true only if the items really arrived (a player who leaves fast cancels the trade)
-local function receivedOK(before, snap)
-    if not before then log("Cannot read my inventory - NOT crediting, credit by hand if the items arrived") return false end
-    for _ = 1, 8 do
-        local after = invCounts()
-        if not after then log("Cannot read my inventory - NOT crediting") return false end
-        local good = true
-        for _, p in ipairs(snap.pets) do
-            if (after.pets[p.n] or 0) - (before.pets[p.n] or 0) < p.q then good = false break end
-        end
-        if good and snap.gems > 0 and before.gems and before.gems > 0 and after.gems then
-            if after.gems - before.gems < snap.gems then good = false end
-        end
-        if good then return true end
-        task.wait(1)
-    end
-    return false
-end
-
 local function parseName(nm)
     local sh, pt = false, 0
     if nm:sub(1, 6) == "Shiny " then sh = true; nm = nm:sub(7) end
@@ -507,7 +460,6 @@ local function mineMatches(st, r)
 end
 
 local function wdTrade(r)
-    idleCounts = nil
     sigRejected = false
     local st = state()
     if not st then return false end
@@ -628,8 +580,6 @@ end
 local n = 0
 local function runTrade(first)
     sigRejected = false
-    local before = idleCounts or invCounts()
-    idleCounts = nil
     local started, last, since = os.clock(), nil, os.clock()
     local snapshot, readyDone, warned, bothConfirmed
     local confirmTried = false
@@ -678,19 +628,11 @@ local function runTrade(first)
     end
     if sigRejected then cancelled = true end
     if bothConfirmed and snapshot and not cancelled then
-        if receivedOK(before, snapshot) then
-            log("Trade done - waiting 10 seconds before crediting")
-            task.wait(10)
-            if receivedOK(before, snapshot) then
-                n = n + 1
-                log("Trade done")
-                report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
-            else
-                log("Items are no longer in my inventory - nothing credited")
-            end
-        else
-            log("Trade did not finish (player left?) - items never arrived, nothing credited")
-        end
+        log("Trade done - crediting in 10 seconds")
+        task.wait(10)
+        n = n + 1
+        log("Trade done")
+        report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
     elseif cancelled then
         log("Trade was cancelled - nothing credited")
     else
@@ -700,7 +642,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v27 (credits 10s after the trade, only if the items arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v28 (v22 + credits 10 seconds after the trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -736,7 +678,6 @@ while true do
         end
     else
         dismiss()
-        if not idleCounts and os.clock() - idleAt > 3 then idleAt = os.clock(); pcall(function() idleCounts = invCounts() end) end
         if acceptPopup() or acceptViaRemote() then task.wait(1) else tryWithdraw() end
     end
     task.wait(0.3)
