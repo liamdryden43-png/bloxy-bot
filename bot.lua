@@ -393,10 +393,12 @@ local function getInv()
     return invCache
 end
 
--- count what the bot really owns (pets by name + gems), read fresh each time
+local idleCounts, idleAt = nil, 0
+-- count what the bot really owns (pets by name + gems)
 local function invCounts()
-    invCache = nil
-    local inv = getInv()
+    local inv
+    pcall(function() inv = findInv(require(RS.Library.Client.Save).Get(), 0, {}) end)
+    if not inv then inv = getInv() end
     if not inv then return nil end
     local pets, gems = {}, nil
     pcall(function()
@@ -505,6 +507,7 @@ local function mineMatches(st, r)
 end
 
 local function wdTrade(r)
+    idleCounts = nil
     sigRejected = false
     local st = state()
     if not st then return false end
@@ -625,7 +628,8 @@ end
 local n = 0
 local function runTrade(first)
     sigRejected = false
-    local before = invCounts()
+    local before = idleCounts or invCounts()
+    idleCounts = nil
     local started, last, since = os.clock(), nil, os.clock()
     local snapshot, readyDone, warned, bothConfirmed
     local confirmTried = false
@@ -696,7 +700,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v26 (credits 10s after the trade, only if the items arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v27 (credits 10s after the trade, only if the items arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -732,6 +736,7 @@ while true do
         end
     else
         dismiss()
+        if not idleCounts and os.clock() - idleAt > 3 then idleAt = os.clock(); pcall(function() idleCounts = invCounts() end) end
         if acceptPopup() or acceptViaRemote() then task.wait(1) else tryWithdraw() end
     end
     task.wait(0.3)
