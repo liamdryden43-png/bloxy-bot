@@ -675,9 +675,15 @@ local function runTrade(first)
     if sigRejected then cancelled = true end
     if bothConfirmed and snapshot and not cancelled then
         if receivedOK(before, snapshot) then
-            n = n + 1
-            log("Trade done")
-            report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
+            log("Trade done - waiting 10 seconds before crediting")
+            task.wait(10)
+            if receivedOK(before, snapshot) then
+                n = n + 1
+                log("Trade done")
+                report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
+            else
+                log("Items are no longer in my inventory - nothing credited")
+            end
         else
             log("Trade did not finish (player left?) - items never arrived, nothing credited")
         end
@@ -690,7 +696,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v25 (never credits unless the items really arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v26 (credits 10s after the trade, only if the items arrived) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
