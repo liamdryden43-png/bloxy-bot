@@ -629,6 +629,7 @@ local function runTrade(first)
     if sigRejected then cancelled = true end
     if bothConfirmed and snapshot and not cancelled then
         log("Trade done - crediting in 10 seconds")
+        dismiss()
         task.wait(10)
         n = n + 1
         log("Trade done")
@@ -642,7 +643,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v28 (v22 + credits 10 seconds after the trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v29 (v22 + credits 10 seconds after the trade, closes pop-ups first) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
