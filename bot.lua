@@ -582,10 +582,14 @@ local function runTrade(first)
     sigRejected = false
     local started, last, since = os.clock(), nil, os.clock()
     local snapshot, readyDone, warned, bothConfirmed
+    local gone = false
     local confirmTried = false
     while true do
         local st = state()
-        if not st then break end
+        if not st then
+            if snapshot and not Players:GetPlayerByUserId(tonumber(snapshot.uid) or 0) then gone = true end
+            break
+        end
         if os.clock() - started > TIMEOUT then
             log("Timed out - cancelling")
             pcall(function() T.Reject() end)
@@ -617,6 +621,7 @@ local function runTrade(first)
             end
             if st._confirmed and st._confirmed[1] and st._confirmed[2] then bothConfirmed = true end
         end
+        if snapshot and not Players:GetPlayerByUserId(tonumber(snapshot.uid) or 0) then gone = true end
         task.wait(POLL)
     end
     task.wait(0.3)
@@ -627,6 +632,7 @@ local function runTrade(first)
         task.wait(0.3)
     end
     if sigRejected then cancelled = true end
+    if gone and not cancelled then log("Player left during the trade - nothing credited") cancelled = true end
     if bothConfirmed and snapshot and not cancelled then
         log("Trade done - crediting in 10 seconds")
         dismiss()
@@ -643,7 +649,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v29 (v22 + credits 10 seconds after the trade, closes pop-ups first) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v30 (v22 + 10s credit delay + no credit if the player leaves mid-trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
