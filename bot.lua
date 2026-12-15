@@ -771,7 +771,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v42 (no withdraw limit, recognises "Trade successfully completed", does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v43 (no withdraw limit, recognises Trade successfully completed, does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
