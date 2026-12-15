@@ -22,7 +22,7 @@ local httpRequest = (syn and syn.request) or (http and http.request) or http_req
 -- on-screen log (print does not show in Velocity)
 local gui = Instance.new("ScreenGui"); gui.ResetOnSpawn = false; gui.DisplayOrder = 999999
 local lbl = Instance.new("TextLabel")
-lbl.Size = UDim2.new(0, 520, 0, 150); lbl.Position = UDim2.new(0, 10, 1, -160)
+lbl.Size = UDim2.new(0, 620, 0, 300); lbl.Position = UDim2.new(0, 10, 1, -310)
 lbl.BackgroundColor3 = Color3.new(0, 0, 0); lbl.BackgroundTransparency = 0.3
 lbl.TextColor3 = Color3.new(1, 1, 1); lbl.TextSize = 13; lbl.TextWrapped = true
 lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.TextYAlignment = Enum.TextYAlignment.Bottom
@@ -32,8 +32,9 @@ if not gui.Parent then gui.Parent = lp.PlayerGui end
 local lines = {}
 local function log(s)
     lines[#lines + 1] = os.date("%H:%M:%S ") .. tostring(s)
-    while #lines > 8 do table.remove(lines, 1) end
+    while #lines > 18 do table.remove(lines, 1) end
     lbl.Text = table.concat(lines, "\n")
+    pcall(function() if setclipboard then setclipboard(lbl.Text) end end)
 end
 
 lbl.Text = "Starting..."
@@ -506,7 +507,17 @@ local function fillOffer(r)
                     task.wait(0.15)
                 end
             end
-            if left > 0 then return false, "bot is missing " .. left .. "x " .. it.n end
+            if left > 0 then
+                local c = {}
+                for _, e in pairs(inv.Pet) do
+                    if type(e) == "table" and tostring(e.id):find(id, 1, true) then
+                        c[#c + 1] = tostring(e.id) .. " pt=" .. tostring(e.pt) .. " sh=" .. tostring(e.sh) .. " am=" .. tostring(e._am)
+                    end
+                    if #c >= 4 then break end
+                end
+                log("Wanted '" .. it.n .. "' (id=" .. id .. " pt=" .. pt .. " sh=" .. tostring(sh) .. " x" .. it.q .. "); bot has: " .. (#c > 0 and table.concat(c, " | ") or "none"))
+                return false, "bot is missing " .. left .. "x " .. it.n
+            end
         end
     end
     return true
