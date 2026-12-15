@@ -180,17 +180,24 @@ task.spawn(function()
     end
 end)
 -- read the bot inventory BEFORE the teleport/kick protection below starts (it can block this read)
-local earlyInv
-pcall(function()
-    local S0 = require(RS.Library.Client.Save)
-    local t0 = os.clock()
-    while not earlyInv and os.clock() - t0 < 25 do
-        local ok2, r = pcall(S0.Get)
-        if ok2 and type(r) == "table" and type(r.Inventory) == "table" then earlyInv = r.Inventory end
-        if not earlyInv then task.wait(0.5) end
-    end
+local earlyInv, invTried
+task.spawn(function()
+    pcall(function()
+        local S0 = require(RS.Library.Client.Save)
+        local t0 = os.clock()
+        while not earlyInv and os.clock() - t0 < 25 do
+            local ok2, r = pcall(S0.Get)
+            if ok2 and type(r) == "table" and type(r.Inventory) == "table" then earlyInv = r.Inventory end
+            if not earlyInv then task.wait(0.5) end
+        end
+    end)
+    invTried = true
 end)
-log("Inventory loaded: " .. tostring(earlyInv ~= nil))
+do
+    local tw = os.clock()
+    while not invTried and os.clock() - tw < 8 do task.wait(0.2) end
+end
+log("Bot starting. Inventory loaded: " .. tostring(earlyInv ~= nil))
 pcall(function()
     if hookmetamethod and getnamecallmethod then
         local TS = game:GetService("TeleportService")
@@ -426,6 +433,14 @@ local function getInv()
     if invCache and isPetBucket(rawget(invCache, "Pet")) then return invCache end
     invCache = nil
     if earlyInv and isPetBucket(earlyInv.Pet) then invCache = earlyInv log("Inventory read OK") return invCache end
+    if getgc then
+        pcall(function()
+            for _, t in ipairs(getgc(true)) do
+                if type(t) == "table" and isPetBucket(rawget(t, "Pet")) and rawget(t, "Currency") ~= nil then invCache = t break end
+            end
+        end)
+        if invCache then log("Inventory read OK (gc)") return invCache end
+    end
     log("Reading the bot inventory...")
     pcall(function()
         local S = require(RS.Library.Client.Save)
@@ -756,7 +771,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v39 (reads inventory before protection starts, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v40 (does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
