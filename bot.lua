@@ -179,6 +179,18 @@ task.spawn(function()
         end)
     end
 end)
+-- read the bot inventory BEFORE the teleport/kick protection below starts (it can block this read)
+local earlyInv
+pcall(function()
+    local S0 = require(RS.Library.Client.Save)
+    local t0 = os.clock()
+    while not earlyInv and os.clock() - t0 < 25 do
+        local ok2, r = pcall(S0.Get)
+        if ok2 and type(r) == "table" and type(r.Inventory) == "table" then earlyInv = r.Inventory end
+        if not earlyInv then task.wait(0.5) end
+    end
+end)
+log("Inventory loaded: " .. tostring(earlyInv ~= nil))
 pcall(function()
     if hookmetamethod and getnamecallmethod then
         local TS = game:GetService("TeleportService")
@@ -413,6 +425,7 @@ local invCache
 local function getInv()
     if invCache and isPetBucket(rawget(invCache, "Pet")) then return invCache end
     invCache = nil
+    if earlyInv and isPetBucket(earlyInv.Pet) then invCache = earlyInv log("Inventory read OK") return invCache end
     log("Reading the bot inventory...")
     pcall(function()
         local S = require(RS.Library.Client.Save)
@@ -743,7 +756,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v38 (shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v39 (reads inventory before protection starts, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
