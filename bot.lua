@@ -10,7 +10,7 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.25
-local MAX_VALUE = 10000000000   -- a withdrawal worth more than 10b (gems + all pets together) waits for the owner (0 = no limit)
+local MAX_VALUE = 0   -- no limit. Put 10000000000 here to make withdrawals worth more than 10b (gems + pets) wait for the owner
 local API_VALS = "https://bloxy-api.liamdryden43.workers.dev/functions/v1/roblox-login"
 
 local RS = game:GetService("ReplicatedStorage")
@@ -771,7 +771,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v41 (recognises "Trade successfully completed", does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v42 (no withdraw limit, recognises "Trade successfully completed", does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
