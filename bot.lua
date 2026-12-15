@@ -10,7 +10,7 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.25
-local MAX_GEMS = 0   -- withdrawals above this many gems wait for the owner (0 = no limit)
+local MAX_GEMS = 10000000000   -- withdrawals above 10b gems wait for the owner (0 = no limit)
 local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = no limit)
 
 local RS = game:GetService("ReplicatedStorage")
@@ -401,6 +401,7 @@ local function parseName(nm)
     return nm, pt, sh
 end
 
+local diagDone = false
 local function fillOffer(r)
     if (r.gems or 0) > 0 then
         local ok, e = pcall(T.SetCurrency, "Diamonds", r.gems)
@@ -425,17 +426,46 @@ local function fillOffer(r)
                         return q
                     end
                     local before = have()
+                    local function waitAdded()
+                        local tw = os.clock()
+                        while os.clock() - tw < 3 do
+                            task.wait(0.15)
+                            if have() > before then return true end
+                        end
+                        return false
+                    end
                     local ok, err = pcall(T.SetItem, "Pet", uid, take)
-                    local got = false
-                    local tw = os.clock()
-                    while os.clock() - tw < 4 do
-                        task.wait(0.15)
-                        if have() > before then got = true break end
+                    local got = waitAdded()
+                    if not got then
+                        local st0 = state()
+                        local tries = {
+                            function() return T.SetItem("Pet", uid, take, true) end,
+                            function() return T.SetItem(uid, take, "Pet") end,
+                            function() return T.AddItem("Pet", uid, take) end,
+                            function() return NET["Server: Trading: Set Item"]:InvokeServer(st0._id, "Pet", uid, take, st0._counter) end,
+                            function() return NET["Server: Trading: Set Item"]:InvokeServer("Pet", uid, take) end,
+                            function() return NET["Server: Trading: Add Item"]:InvokeServer(st0._id, "Pet", uid, take, st0._counter) end,
+                        }
+                        for i, f in ipairs(tries) do
+                            local ok2, e2 = pcall(f)
+                            log("pet try " .. i .. ": " .. tostring(ok2) .. " " .. tostring(e2))
+                            if waitAdded() then got = true break end
+                        end
                     end
                     if got then
                         left = left - take
                     else
-                        log("Skipped one " .. it.n .. " (cannot be traded: " .. tostring(err) .. ")")
+                        log("Could not add " .. it.n .. " (SetItem: " .. tostring(ok) .. " " .. tostring(err) .. ")")
+                        if not diagDone then
+                            diagDone = true
+                            local ks = {}
+                            for k in pairs(T) do ks[#ks + 1] = tostring(k) end
+                            table.sort(ks)
+                            log("Trading functions: " .. table.concat(ks, ","))
+                            local ns = {}
+                            for _, c in ipairs(NET:GetChildren()) do if c.Name:find("Trading") then ns[#ns + 1] = (c.Name:gsub("Server: Trading: ", "")) end end
+                            log("Trading remotes: " .. table.concat(ns, ","))
+                        end
                     end
                     task.wait(0.15)
                 end
@@ -643,7 +673,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v31 (v22 + credits 10 seconds after the trade) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v33 (v31 + 10b withdraw limit + pet add retries) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
