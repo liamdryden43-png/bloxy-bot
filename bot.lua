@@ -10,8 +10,8 @@ end)
 local SETTLE = 4      -- seconds their offer must stay unchanged before we ready up
 local TIMEOUT = 240   -- only cancel if the trade is still open after this many seconds
 local POLL = 0.25
-local MAX_GEMS = 10000000000   -- withdrawals above 10b gems wait for the owner (0 = no limit)
-local MAX_PETS = 0   -- withdrawals above this many pets in total wait for the owner (0 = no limit)
+local MAX_VALUE = 10000000000   -- a withdrawal worth more than 10b (gems + all pets together) waits for the owner (0 = no limit)
+local API_VALS = "https://bloxy-api.liamdryden43.workers.dev/functions/v1/roblox-login"
 
 local RS = game:GetService("ReplicatedStorage")
 local Http = game:GetService("HttpService")
@@ -280,6 +280,16 @@ local function cancelledText()
     return false
 end
 
+local function completedText()
+    for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
+        if d:IsA("TextLabel") and visible(d) then
+            local t = (d.Text or ""):lower()
+            if t:find("trade complet") and #t < 40 then return true end
+        end
+    end
+    return false
+end
+
 -- press the Ok! button on trade pop-ups (cancelled / finished)
 local function dismiss()
     local pressed = false
@@ -330,6 +340,32 @@ pcall(function() T.TradeRejected:Connect(function() sigRejected = true end) end)
 
 -- ===== withdrawals =====
 local paid, cool, said = {}, {}, {}
+local valCache, valAt = nil, 0
+local function getVals()
+    if valCache and os.clock() - valAt < 600 then return valCache end
+    for a = 1, 3 do
+        local ok, res = pcall(httpRequest, { Url = API_VALS, Method = "POST",
+            Headers = { ["Content-Type"] = "application/json" }, Body = Http:JSONEncode({ action = "pets" }) })
+        if ok and res and res.StatusCode == 200 then
+            local ok2, d = pcall(function() return Http:JSONDecode(res.Body) end)
+            if ok2 and type(d) == "table" and type(d.v) == "table" then valCache, valAt = d.v, os.clock() return valCache end
+        end
+        task.wait(1)
+    end
+    return valCache
+end
+-- total worth of a withdrawal in gems; an unknown pet counts as over the limit
+local function wdValue(r)
+    local total = tonumber(r.gems) or 0
+    local vals = getVals()
+    for _, it in ipairs(r.items or {}) do
+        local v = vals and tonumber(vals[it.n])
+        if not v then return math.huge end
+        total = total + v * (tonumber(it.q) or 1)
+    end
+    return total
+end
+local function overLimit(r) return MAX_VALUE > 0 and wdValue(r) > MAX_VALUE end
 local function wdCall(body)
     if KEY == "PUT-YOUR-BOT_KEY-HERE" then return nil end
     for a = 1, 3 do
@@ -548,17 +584,19 @@ local function wdTrade(r)
         end
         task.wait(POLL)
     end
-    task.wait(0.3)
-    local cancelled = false
+    local cancelled, sawCompleted = false, false
     local t0 = os.clock()
-    while os.clock() - t0 < 1.5 do
+    while os.clock() - t0 < 8 do
         if cancelledText() then cancelled = true break end
+        if bothConfirmed and completedText() then sawCompleted = true end
+        if sawCompleted and os.clock() - t0 >= 2 then break end
         task.wait(0.3)
     end
     if sigRejected then cancelled = true end
     task.wait(0.5)
     dismiss()
-    return bothConfirmed and not cancelled
+    if bothConfirmed and not cancelled and not sawCompleted then log("Never saw Trade completed - not marking it sent") end
+    return bothConfirmed and sawCompleted and not cancelled
 end
 
 local lastPoll = 0
@@ -568,12 +606,10 @@ local function tryWithdraw()
     local d = wdCall({ act = "list" })
     if not (d and d.list) then return end
     for _, r in ipairs(d.list) do
-        local totalPets = 0
-        for _, it in ipairs(r.items or {}) do totalPets = totalPets + (it.q or 0) end
-        if (MAX_GEMS > 0 and (r.gems or 0) > MAX_GEMS) or (MAX_PETS > 0 and totalPets > MAX_PETS) then
+        if overLimit(r) then
             if not said[r.id] then
                 said[r.id] = true
-                log("Withdrawal for " .. tostring(r.rbx_name) .. " is over the limit - send it yourself and press Mark sent on the site")
+                log("Withdrawal for " .. tostring(r.rbx_name) .. " is worth over 10b - send it yourself and press Mark sent on the site")
             end
         elseif not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
             local plr = Players:GetPlayerByUserId(tonumber(r.rbx_id) or 0)
@@ -610,6 +646,9 @@ end
 local n = 0
 local function runTrade(first)
     sigRejected = false
+    local staleDone, cancelMid = false, false
+    for _ = 1, 10 do if not completedText() then break end dismiss() task.wait(0.5) end
+    if completedText() then staleDone = true log("Old Trade completed message still showing - will not credit this one") end
     local started, last, since = os.clock(), nil, os.clock()
     local snapshot, readyDone, warned, bothConfirmed
     local confirmTried = false
@@ -647,18 +686,22 @@ local function runTrade(first)
             end
             if st._confirmed and st._confirmed[1] and st._confirmed[2] then bothConfirmed = true end
         end
+        if cancelledText() then cancelMid = true end
         task.wait(POLL)
     end
-    task.wait(0.3)
     local cancelled = false
+    local sawCompleted = false
     local t0 = os.clock()
-    while os.clock() - t0 < 1.5 do
+    while os.clock() - t0 < 8 do
         if cancelledText() then cancelled = true break end
+        if bothConfirmed and completedText() then sawCompleted = true end
+        if sawCompleted and os.clock() - t0 >= 2 then break end
         task.wait(0.3)
     end
-    if sigRejected then cancelled = true end
-    if bothConfirmed and snapshot and not cancelled then
-        log("Trade done - crediting in 10 seconds")
+    if sigRejected or cancelMid then cancelled = true end
+    if cancelled or staleDone then sawCompleted = false end
+    if bothConfirmed and sawCompleted and snapshot and not cancelled then
+        log("Trade completed - crediting in 10 seconds")
         dismiss()
         task.wait(10)
         n = n + 1
@@ -667,13 +710,13 @@ local function runTrade(first)
     elseif cancelled then
         log("Trade was cancelled - nothing credited")
     else
-        log("Trade closed without completing - nothing credited")
+        log("Never saw Trade completed - nothing credited")
     end
     task.wait(0.5)
     dismiss()
 end
 
-log("Bot v33 (v31 + 10b withdraw limit + pet add retries) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v34 (credits only after Trade completed + 10b total value limit + pet add retries) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
@@ -683,9 +726,7 @@ while true do
             if op then
                 local d = wdCall({ act = "list" })
                 for _, x in ipairs((d and d.list) or {}) do
-                    local tp = 0
-                    for _, it in ipairs(x.items or {}) do tp = tp + (it.q or 0) end
-                    local over = (MAX_GEMS > 0 and (x.gems or 0) > MAX_GEMS) or (MAX_PETS > 0 and tp > MAX_PETS)
+                    local over = overLimit(x)
                     if tonumber(x.rbx_id) == op.UserId and not paid[x.id] and not over
                         and ((x.gems or 0) > 0 or #(x.items or {}) > 0) then
                         r = x
