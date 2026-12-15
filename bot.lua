@@ -631,7 +631,11 @@ local function tryWithdraw()
         if overLimit(r) then
             if not said[r.id] then
                 said[r.id] = true
-                log("Withdrawal for " .. tostring(r.rbx_name) .. " is worth over 10b - send it yourself and press Mark sent on the site")
+                local vs = getVals() or {}
+                local bad
+                for _, it in ipairs(r.items or {}) do if not vs[it.n] then bad = it.n break end end
+                local why = bad and ("no value found for '" .. bad .. "'") or ("worth " .. string.format("%.2f", wdValue(r) / 1e9) .. "b")
+                log("Withdrawal for " .. tostring(r.rbx_name) .. " skipped (" .. why .. ") - send it yourself and press Mark sent on the site")
             end
         elseif not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
             local plr = Players:GetPlayerByUserId(tonumber(r.rbx_id) or 0)
@@ -739,7 +743,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v37 (inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v38 (shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
