@@ -413,10 +413,20 @@ local invCache
 local function getInv()
     if invCache and isPetBucket(rawget(invCache, "Pet")) then return invCache end
     invCache = nil
+    log("Reading the bot inventory...")
     pcall(function()
         local S = require(RS.Library.Client.Save)
-        invCache = findInv(S.Get(), 0, {})
+        local d
+        local t0 = os.clock()
+        while not d and os.clock() - t0 < 20 do
+            local ok2, r = pcall(S.Get)
+            if ok2 and type(r) == "table" then d = r end
+            if not d then task.wait(0.5) end
+        end
+        if d and type(d.Inventory) == "table" and isPetBucket(d.Inventory.Pet) then invCache = d.Inventory
+        elseif d then invCache = findInv(d, 0, {}) end
     end)
+    if invCache then log("Inventory read OK") end
     if not invCache and getgc then
         pcall(function()
             for _, t in ipairs(getgc(true)) do
@@ -440,6 +450,7 @@ end
 
 local diagDone = false
 local function fillOffer(r)
+    log("Filling the offer...")
     if (r.gems or 0) > 0 then
         local ok, e = pcall(T.SetCurrency, "Diamonds", r.gems)
         if not ok then return false, "gems: " .. tostring(e) end
@@ -728,7 +739,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v35 (trade request waits 30s + logs, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v37 (inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
