@@ -620,13 +620,14 @@ local function tryWithdraw()
                 end
             else
                 log("Sending trade to " .. plr.Name .. " (" .. tostring(r.gems) .. " gems, " .. #r.items .. " pet types)")
-                local ok = pcall(T.Request, plr)
-                if not ok then pcall(function() return NET["Server: Trading: Request"]:InvokeServer(plr) end) end
+                local okR, resR = pcall(function() return NET["Server: Trading: Request"]:InvokeServer(plr) end)
+                log("Trade request: " .. tostring(okR) .. " " .. tostring(resR))
+                if not okR then pcall(T.Request, plr) end
                 local t0 = os.clock()
-                while os.clock() - t0 < 12 and not state() do task.wait(0.5) end
+                while os.clock() - t0 < 30 and not state() do task.wait(0.5) end
                 if not state() then
-                    log(plr.Name .. " did not accept - will try again later")
-                    cool[r.id] = os.clock() + 3
+                    log(plr.Name .. " did not accept in 30s - press Accept on the trade popup, or send the bot a trade yourself")
+                    cool[r.id] = os.clock() + 10
                 else
                     if wdTrade(r) then
                         paid[r.id] = true
@@ -716,7 +717,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v34 (credits only after Trade completed + 10b total value limit + pet add retries) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v35 (trade request waits 30s + logs, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
