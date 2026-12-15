@@ -304,7 +304,7 @@ local function completedText()
     for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
         if d:IsA("TextLabel") and visible(d) then
             local t = (d.Text or ""):lower()
-            if t:find("trade complet") and #t < 40 then return true end
+            if t:find("trade") and t:find("complet") and not t:find("cancel") and #t < 60 then return true end
         end
     end
     return false
@@ -756,9 +756,9 @@ local function runTrade(first)
     if sigRejected or cancelMid then cancelled = true end
     if cancelled or staleDone then sawCompleted = false end
     if bothConfirmed and sawCompleted and snapshot and not cancelled then
-        log("Trade completed - crediting in 10 seconds")
+        log("Trade completed - pressing Ok, then crediting")
         dismiss()
-        task.wait(10)
+        task.wait(2)
         n = n + 1
         log("Trade done")
         report(tostring(snapshot.uid) .. "-" .. os.time() .. "-" .. n, snapshot.uid, snapshot.name, snapshot.gems, snapshot.pets)
@@ -771,7 +771,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v40 (does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v41 (recognises "Trade successfully completed", does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed, 10b value limit) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
