@@ -304,7 +304,7 @@ local function completedText()
     for _, d in ipairs(lp.PlayerGui:GetDescendants()) do
         if d:IsA("TextLabel") and visible(d) then
             local t = (d.Text or ""):lower()
-            if t:find("trade") and t:find("complet") and not t:find("cancel") and #t < 60 then return true end
+            if t:find("trade") and (t:find("complet") or t:find("success")) and not t:find("cancel") and #t < 80 then return true end
         end
     end
     return false
@@ -638,7 +638,7 @@ local function wdTrade(r)
     local t0 = os.clock()
     while os.clock() - t0 < 8 do
         if cancelledText() then cancelled = true break end
-        if bothConfirmed and completedText() then sawCompleted = true end
+        if completedText() then sawCompleted = true end
         if sawCompleted and os.clock() - t0 >= 2 then break end
         task.wait(0.3)
     end
@@ -646,7 +646,7 @@ local function wdTrade(r)
     task.wait(0.5)
     dismiss()
     if bothConfirmed and not cancelled and not sawCompleted then log("Never saw Trade completed - not marking it sent") end
-    return bothConfirmed and sawCompleted and not cancelled
+    return sawCompleted and not cancelled
 end
 
 local lastPoll = 0
@@ -749,13 +749,13 @@ local function runTrade(first)
     local t0 = os.clock()
     while os.clock() - t0 < 8 do
         if cancelledText() then cancelled = true break end
-        if bothConfirmed and completedText() then sawCompleted = true end
+        if completedText() then sawCompleted = true end
         if sawCompleted and os.clock() - t0 >= 2 then break end
         task.wait(0.3)
     end
     if sigRejected or cancelMid then cancelled = true end
     if cancelled or staleDone then sawCompleted = false end
-    if bothConfirmed and sawCompleted and snapshot and not cancelled then
+    if sawCompleted and snapshot and not cancelled then
         log("Trade completed - pressing Ok, then crediting")
         dismiss()
         task.wait(2)
@@ -771,7 +771,7 @@ local function runTrade(first)
     dismiss()
 end
 
-log("Bot v44 (no withdraw limit, recognises Trade successfully completed, does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
+log("Bot v45 (no withdraw limit, recognises Trade successfully completed, does not wait on the inventory read, finds pets via gc, shows why a withdrawal is skipped, inventory read fixed, trade request waits 30s, credits only after Trade completed) running. Key: " .. ((KEY ~= "PUT-YOUR-BOT_KEY-HERE") and "OK" or "MISSING - will not credit"))
 while true do
     if state() then
         local r
