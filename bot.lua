@@ -34,7 +34,6 @@ local function log(s)
     lines[#lines + 1] = os.date("%H:%M:%S ") .. tostring(s)
     while #lines > 18 do table.remove(lines, 1) end
     lbl.Text = table.concat(lines, "\n")
-    pcall(function() if setclipboard then setclipboard(lbl.Text) end end)
 end
 
 lbl.Text = "Starting..."
