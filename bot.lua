@@ -697,6 +697,13 @@ local function tryWithdraw()
     end
 end
 
+local function okItems(o)
+    for _, p in ipairs(o.pets) do
+        local l = tostring(p.n):lower()
+        if not (l:find("huge ", 1, true) or l:find("titanic ", 1, true) or l:find("gargantuan ", 1, true)) then return false, p.n end
+    end
+    return true
+end
 local n = 0
 local function runTrade(first)
     sigRejected = false
@@ -727,6 +734,14 @@ local function runTrade(first)
             end
             local mi = myIndex(st)
             local nonEmpty = (o.gems > 0 or #o.pets > 0)
+            local okI, badN = okItems(o)
+            if nonEmpty and not okI then
+                log("Rejected " .. tostring(badN) .. " - only Huge, Titanic, Gargantuan pets and gems are accepted")
+                pcall(function() T.Reject() end)
+                pcall(function() NET["Server: Trading: Reject"]:InvokeServer() end)
+                task.wait(1); dismiss()
+                return
+            end
             if nonEmpty and os.clock() - since >= SETTLE then
                 if not readyDone and not (st._ready and mi and st._ready[mi]) then
                     readyDone = press("ready", st)
