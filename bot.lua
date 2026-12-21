@@ -45,29 +45,17 @@ local function report(id, userId, username, gems, pets)
         return true
     end
     local body = Http:JSONEncode({ trade = id, userId = userId, username = username, gems = gems, pets = pets })
-    local function try(n)
-        for a = 1, n do
-            local ok, res = pcall(httpRequest, { Url = API, Method = "POST",
-                Headers = { ["Content-Type"] = "application/json", ["x-bot-key"] = KEY }, Body = body })
-            if ok and res then
-                if res.StatusCode == 200 then log("Credited " .. username) return "done" end
-                if res.StatusCode == 404 then log("NO SITE ACCOUNT for " .. username .. " - hold their items") return "noacct" end
-                log("Site said " .. tostring(res.StatusCode))
-            end
-            task.wait(math.min(2 * a, 15))
+    for a = 1, 5 do
+        local ok, res = pcall(httpRequest, { Url = API, Method = "POST",
+            Headers = { ["Content-Type"] = "application/json", ["x-bot-key"] = KEY }, Body = body })
+        if ok and res then
+            if res.StatusCode == 200 then log("Credited " .. username) return true end
+            if res.StatusCode == 404 then log("NO SITE ACCOUNT for " .. username .. " - hold their items") return false end
+            log("Site said " .. tostring(res.StatusCode))
         end
-        return "fail"
+        task.wait(2 * a)
     end
-    local r = try(8)
-    if r == "done" then return true end
-    if r == "noacct" then return false end
-    log("Could not reach the site - will keep retrying in the background")
-    task.spawn(function()
-        while true do
-            task.wait(30)
-            if try(1) ~= "fail" then return end
-        end
-    end)
+    log("Could not reach the site")
     return false
 end
 
