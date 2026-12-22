@@ -475,6 +475,29 @@ local function parseName(nm)
     return nm, pt, sh
 end
 
+local function hasStock(r)
+    if #(r.items or {}) == 0 then return true end
+    local inv = getInv()
+    if not inv then return true end
+    for _, it in ipairs(r.items) do
+        local id, pt, sh = parseName(it.n)
+        local have = 0
+        for _, e in pairs(inv.Pet) do
+            if type(e) == "table" and e.id == id and (e.pt or 0) == pt and (e.sh and true or false) == sh then
+                have = have + (tonumber(e._am) or 1)
+            end
+        end
+        if have < it.q then
+            if not said[r.id .. "s"] then
+                said[r.id .. "s"] = true
+                log("Withdrawal for " .. tostring(r.rbx_name) .. " skipped - this bot does not hold " .. it.q .. "x " .. it.n .. " (the other bot should send it)")
+            end
+            return false
+        end
+    end
+    return true
+end
+
 local diagDone = false
 local function fillOffer(r)
     log("Filling the offer...")
@@ -664,7 +687,7 @@ local function tryWithdraw()
                 local why = bad and ("no value found for '" .. bad .. "'") or ("worth " .. string.format("%.2f", wdValue(r) / 1e9) .. "b")
                 log("Withdrawal for " .. tostring(r.rbx_name) .. " skipped (" .. why .. ") - send it yourself and press Mark sent on the site")
             end
-        elseif not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) then
+        elseif not paid[r.id] and (cool[r.id] or 0) < os.clock() and ((r.gems or 0) > 0 or #(r.items or {}) > 0) and hasStock(r) then
             local plr = Players:GetPlayerByUserId(tonumber(r.rbx_id) or 0)
             if not plr then
                 if not said[r.id] then
